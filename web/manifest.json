@@ -1,11 +1,11 @@
 {
-    "name": "theta",
-    "short_name": "theta",
+    "name": "Theta",
+    "short_name": "Theta",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#07080A",
+    "theme_color": "#22C55E",
+    "description": "Chuyển thời gian giải trí thành mục tiêu học tập có chủ đích.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
