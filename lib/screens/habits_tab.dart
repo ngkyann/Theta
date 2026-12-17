@@ -146,9 +146,18 @@ class _HabitsTabState extends State<HabitsTab> {
     visible.sort((a, b) {
       final ra = c.trackedApps[a.packageName];
       final rb = c.trackedApps[b.packageName];
-      final scoreA = (ra?.rule != null ? 2 : 0) + (ra?.isTracked == true ? 1 : 0);
-      final scoreB = (rb?.rule != null ? 2 : 0) + (rb?.isTracked == true ? 1 : 0);
+      final catA = ra?.category ??
+          AppCategory.suggestFor(name: a.name, packageName: a.packageName);
+      final catB = rb?.category ??
+          AppCategory.suggestFor(name: b.name, packageName: b.packageName);
+      final isEntA = ra?.isTracked == true || catA != AppCategory.other;
+      final isEntB = rb?.isTracked == true || catB != AppCategory.other;
+      final scoreA = (ra?.rule != null ? 4 : 0) + (isEntA ? 2 : 0);
+      final scoreB = (rb?.rule != null ? 4 : 0) + (isEntB ? 2 : 0);
       if (scoreA != scoreB) return scoreB.compareTo(scoreA);
+      final minsA = todayMinutesByPkg[a.packageName] ?? 0;
+      final minsB = todayMinutesByPkg[b.packageName] ?? 0;
+      if (minsA != minsB) return minsB.compareTo(minsA);
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
 
@@ -210,23 +219,32 @@ class _HabitsTabState extends State<HabitsTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
-                            child: _HabitStatMini(
-                              label: 'Hôm nay',
+                            child: _HabitSummaryColumn(
+                              label: 'Giờ học hôm nay',
+                              value: ThetaDateUtils.formatMinutes(
+                                report.todayStudyMinutes,
+                              ),
+                              peakLabel: report.studyPeakHour == null
+                                  ? 'Cao điểm học: Chưa có'
+                                  : 'Cao điểm học: ${report.studyPeakHour.toString().padLeft(2, '0')}:00–${((report.studyPeakHour! + 1) % 24).toString().padLeft(2, '0')}:00',
+                              accent: p.emerald,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _HabitSummaryColumn(
+                              label: 'Giải trí hôm nay',
                               value: ThetaDateUtils.formatMinutes(
                                 report.todayEntertainmentMinutes,
                               ),
-                            ),
-                          ),
-                          Expanded(
-                            child: _HabitStatMini(
-                              label: 'TB 7 ngày',
-                              value: ThetaDateUtils.formatMinutes(
-                                report.sevenDayBaselineMinutes,
-                              ),
+                              peakLabel: report.peakHour == null
+                                  ? 'Cao điểm giải trí: Chưa có'
+                                  : 'Cao điểm giải trí: ${report.peakHour.toString().padLeft(2, '0')}:00–${((report.peakHour! + 1) % 24).toString().padLeft(2, '0')}:00',
+                              accent: p.amber,
                             ),
                           ),
                         ],
@@ -364,7 +382,7 @@ class _HabitsTabState extends State<HabitsTab> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
                 sliver: SliverList.separated(
                   itemCount: visible.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -396,34 +414,55 @@ class _HabitsTabState extends State<HabitsTab> {
   }
 }
 
-class _HabitStatMini extends StatelessWidget {
-  const _HabitStatMini({required this.label, required this.value});
+class _HabitSummaryColumn extends StatelessWidget {
+  const _HabitSummaryColumn({
+    required this.label,
+    required this.value,
+    required this.peakLabel,
+    required this.accent,
+  });
+
   final String label;
   final String value;
+  final String peakLabel;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            color: p.textSecondary,
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: p.textSecondary),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: p.amber,
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 4),
+          Text(
+            peakLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: p.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }

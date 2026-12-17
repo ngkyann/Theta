@@ -46,7 +46,7 @@ class StatsTab extends StatelessWidget {
 
     return ResponsiveContainer(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
         children: [
           // Today Study vs Entertainment Balance Hero Card
           Container(
@@ -556,73 +556,109 @@ class _SevenDayBarChartState extends State<_SevenDayBarChart> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: 156,
-          child: Stack(
+          height: 164,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Subtle top and mid horizontal guides
-              Positioned.fill(
-                bottom: 24,
+              Padding(
+                padding: const EdgeInsets.only(right: 8, bottom: 24),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Divider(height: 1, color: p.border.withValues(alpha: 0.6)),
-                    Divider(height: 1, color: p.border.withValues(alpha: 0.4)),
-                    Divider(height: 1, color: p.border.withValues(alpha: 0.7)),
+                    Text(
+                      '${maxValue}p',
+                      style: TextStyle(fontSize: 10.5, color: p.textMuted),
+                    ),
+                    Text(
+                      '${(maxValue / 2).round()}p',
+                      style: TextStyle(fontSize: 10.5, color: p.textMuted),
+                    ),
+                    Text(
+                      '0p',
+                      style: TextStyle(fontSize: 10.5, color: p.textMuted),
+                    ),
                   ],
                 ),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: List.generate(days.length, (i) {
-                  final d = days[i];
-                  final studyRatio = d.studyMinutes / maxValue;
-                  final entRatio = d.entertainmentMinutes / maxValue;
-                  final isSelected = i == activeIdx;
-                  return Expanded(
-                    child: InkWell(
-                      onTap: () => setState(() => _selectedIndex = i),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? p.surfaceElevated.withValues(alpha: 0.75)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      bottom: 24,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Divider(
+                              height: 1, color: p.border.withValues(alpha: 0.6)),
+                          Divider(
+                              height: 1, color: p.border.withValues(alpha: 0.4)),
+                          Divider(
+                              height: 1, color: p.border.withValues(alpha: 0.7)),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: List.generate(days.length, (i) {
+                        final d = days[i];
+                        final studyRatio = d.studyMinutes / maxValue;
+                        final entRatio = d.entertainmentMinutes / maxValue;
+                        final isSelected = i == activeIdx;
+                        return Expanded(
+                          child: InkWell(
+                            onTap: () => setState(() => _selectedIndex = i),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? p.surfaceElevated.withValues(alpha: 0.75)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
-                                  _Bar(heightFactor: studyRatio, color: p.emerald),
-                                  const SizedBox(width: 4),
-                                  _Bar(heightFactor: entRatio, color: p.amber),
+                                  Expanded(
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        _Bar(
+                                            heightFactor: studyRatio,
+                                            color: p.emerald),
+                                        const SizedBox(width: 4),
+                                        _Bar(
+                                            heightFactor: entRatio,
+                                            color: p.amber),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    d.label,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? p.textPrimary
+                                          : p.textSecondary,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              d.label,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? p.textPrimary
-                                    : p.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      }),
                     ),
-                  );
-                }),
+                  ],
+                ),
               ),
             ],
           ),

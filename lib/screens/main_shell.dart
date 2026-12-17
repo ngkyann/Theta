@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/theta_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/streak_sheet.dart';
 import 'achievements_tab.dart';
 import 'coach_screen.dart';
 import 'focus_session_screen.dart';
@@ -13,7 +14,6 @@ import 'privacy_policy_screen.dart';
 import 'settings_screen.dart';
 import 'stats_tab.dart';
 import 'usage_permission_guide_screen.dart';
-import 'user_guide_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key, this.controller});
@@ -138,15 +138,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  void _openGuide() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => UserGuideScreen(controller: _controller),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: _controller,
@@ -189,44 +180,143 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'MindFlow AI',
-                  onPressed: _openCoach,
-                  icon: Icon(
-                    Icons.smart_toy_outlined,
-                    size: 22,
-                    color: p.emerald,
+                // Clickable Streak badge
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Material(
+                    color: p.amberSoftBg,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      onTap: () => showStreakSheet(context, _controller),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 16,
+                              color: p.amber,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${_controller.streak.currentStreak}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: p.amber,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Hướng dẫn sử dụng',
-                  onPressed: _openGuide,
-                  icon: const Icon(Icons.help_outline_rounded, size: 22),
+                // Reward Points badge
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.emeraldSoftBg,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.stars_rounded,
+                          size: 15,
+                          color: p.emerald,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${_controller.pointBalance}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: p.emerald,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Cài đặt',
                   onPressed: _openSettings,
                   icon: const Icon(Icons.settings_outlined, size: 22),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
               ],
             ),
             body: _controller.loading
                 ? const Center(child: CircularProgressIndicator())
-                : IndexedStack(
-                    index: _selectedIndex,
+                : Stack(
                     children: [
-                      HomeTab(
-                        controller: _controller,
-                        onNavigateTab: (index) =>
-                            setState(() => _selectedIndex = index),
-                        onOpenFocus: _openFocus,
-                        onOpenCoach: _openCoach,
+                      IndexedStack(
+                        index: _selectedIndex,
+                        children: [
+                          HomeTab(
+                            controller: _controller,
+                            onNavigateTab: (index) =>
+                                setState(() => _selectedIndex = index),
+                            onOpenFocus: _openFocus,
+                            onOpenCoach: _openCoach,
+                          ),
+                          HabitsTab(controller: _controller),
+                          GoalsTab(controller: _controller),
+                          AchievementsTab(controller: _controller),
+                          StatsTab(controller: _controller),
+                        ],
                       ),
-                      HabitsTab(controller: _controller),
-                      GoalsTab(controller: _controller),
-                      AchievementsTab(controller: _controller),
-                      StatsTab(controller: _controller),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: Tooltip(
+                          message: 'MindFlow AI',
+                          child: Material(
+                            color: p.emerald,
+                            elevation: 4,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              onTap: _openCoach,
+                              customBorder: const CircleBorder(),
+                              child: const SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.smart_toy_outlined,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
+                                    Text(
+                                      'AI',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.0,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
             bottomNavigationBar: Column(

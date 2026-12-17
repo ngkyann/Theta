@@ -232,4 +232,73 @@ void main() {
       expect(RewardsDomain.balanceFromLedger(second.ledger), balanceAfterFirst);
     });
   });
+
+  group('Monthly StreakWallet & emergency +50% recovery', () {
+    test('gifts 1 pass/month up to max 2, supports 500/1000 buy and 750/1500 auto-recovery', () {
+      final now = DateTime(2026, 12, 15, 20, 0);
+      var wallet = rewards.syncMonthlyGift(null, now);
+      expect(wallet.savedPasses, 1);
+      expect(wallet.nextBuyPrice, 500);
+      expect(wallet.nextEmergencyPrice, 750);
+
+      // Buy 2nd pass for 500 (first purchase this month)
+      final seedLedger = [
+        RewardTransaction(
+          id: 'seed_wallet',
+          dateKey: '2026-12-12',
+          type: RewardTransactionType.earnGoal,
+          delta: 3000,
+          reason: 'Seed',
+          createdAt: now,
+        ),
+      ];
+      final buyRes = rewards.buyRecoveryPass(
+        wallet: wallet,
+        ledger: seedLedger,
+        now: now,
+      );
+      expect(buyRes.success, isTrue);
+      expect(buyRes.wallet.savedPasses, 2);
+      expect(buyRes.wallet.purchasesThisMonth, 1);
+      expect(buyRes.wallet.nextBuyPrice, 1000);
+      expect(buyRes.wallet.nextEmergencyPrice, 1500);
+      expect(RewardsDomain.balanceFromLedger(buyRes.ledger), 2500);
+
+      // Cannot exceed max 2 saved passes
+      final cappedBuy = rewards.buyRecoveryPass(
+        wallet: buyRes.wallet,
+        ledger: buyRes.ledger,
+        now: now,
+      );
+      expect(cappedBuy.success, isFalse);
+
+      // Entering next month gifts +1 pass, capped at max 2, resets monthly counts
+      final janNow = DateTime(2027, 1, 2, 10, 0);
+      final janWallet = rewards.syncMonthlyGift(buyRes.wallet, janNow);
+      expect(janWallet.savedPasses, 2);
+      expect(janWallet.purchasesThisMonth, 0);
+      expect(janWallet.recoveriesUsedThisMonth, 0);
+
+      // Miss yesterday with 0 held passes -> auto-buys emergency pass at 750 pts (+50% of 500)
+      final emptyPassWallet = janWallet.copyWith(savedPasses: 0);
+      final progress = <String, DailyProgress>{
+        '2026-12-31': const DailyProgress(
+          dateKey: '2026-12-31',
+          studyMinutes: 10,
+          minTargetMinutes: 10,
+          goalMet: true,
+        ),
+      };
+      final autoRes = rewards.recoverWithWallet(
+        wallet: emptyPassWallet,
+        ledger: buyRes.ledger,
+        progressMap: progress,
+        now: janNow,
+      );
+      expect(autoRes.recovered, isTrue);
+      expect(autoRes.wallet.recoveriesUsedThisMonth, 1);
+      expect(autoRes.wallet.purchasesThisMonth, 1);
+      expect(RewardsDomain.balanceFromLedger(autoRes.ledger), 2500 - 750);
+    });
+  });
 }

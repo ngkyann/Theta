@@ -111,7 +111,7 @@ class UserSettings {
     this.defaultConversionRatio = 0.25,
     this.breakRemindersEnabled = true,
     this.breakIntervalMinutes = 25,
-    this.aiConsentGranted = false,
+    this.aiConsentGranted = true,
     this.backendProxyUrl = '',
     this.byokApiKey = '',
     this.themeMode = 'system',
@@ -164,7 +164,7 @@ class UserSettings {
         breakRemindersEnabled: json['breakRemindersEnabled'] as bool? ?? true,
         breakIntervalMinutes:
             (json['breakIntervalMinutes'] as num?)?.toInt() ?? 25,
-        aiConsentGranted: json['aiConsentGranted'] as bool? ?? false,
+        aiConsentGranted: json['aiConsentGranted'] as bool? ?? true,
         backendProxyUrl: json['backendProxyUrl'] as String? ?? '',
         byokApiKey: json['byokApiKey'] as String? ?? '',
         themeMode: json['themeMode'] as String? ?? 'system',

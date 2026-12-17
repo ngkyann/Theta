@@ -119,6 +119,33 @@ void main() {
       expect(steps.where((s) => !s.isBreak).length, 11);
       expect(steps.where((s) => !s.isBreak).every((s) => s.points == 10), isTrue);
     });
+
+    test('generateRatioPlan splits duration according to 4/2/4 and 5/1/4 ratios', () {
+      final plan424 = const GoalPlanner().generateRatioPlan(
+        topic: 'Giải tích',
+        subject: 'Toán',
+        totalMinutes: 50,
+        ratioParts: const [4, 2, 4],
+      );
+      expect(plan424.length, 3);
+      expect(plan424[0].durationMinutes, 20);
+      expect(plan424[0].isBreak, isFalse);
+      expect(plan424[1].durationMinutes, 10);
+      expect(plan424[1].isBreak, isTrue);
+      expect(plan424[2].durationMinutes, 20);
+      expect(plan424[2].isBreak, isFalse);
+
+      final plan514 = const GoalPlanner().generateRatioPlan(
+        topic: 'IELTS',
+        subject: 'Tiếng Anh',
+        totalMinutes: 60,
+        ratioParts: const [5, 1, 4],
+      );
+      expect(plan514.length, 3);
+      expect(plan514[0].durationMinutes, 30);
+      expect(plan514[1].durationMinutes, 6);
+      expect(plan514[2].durationMinutes, 24);
+    });
   });
 
   group('LocalStore migration', () {

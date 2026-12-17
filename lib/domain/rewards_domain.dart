@@ -5,6 +5,7 @@ import '../models/daily_progress.dart';
 import '../models/learning_goal.dart';
 import '../models/learning_session.dart';
 import '../models/reward_ledger.dart';
+import '../models/tracked_app.dart';
 import 'analytics_engine.dart';
 import 'date_utils.dart';
 
@@ -161,9 +162,13 @@ class RewardsDomain {
     }
 
     if (currentStreak > 0) {
-      final lastKey = todayCompleted
-          ? todayKey
-          : ThetaDateUtils.toDateKey(today.subtract(const Duration(days: 1)));
+      final lastDate = todayCompleted
+          ? today
+          : today.subtract(const Duration(days: 1));
+      final lastKey = ThetaDateUtils.toDateKey(lastDate);
+      final startKey = ThetaDateUtils.toDateKey(
+        lastDate.subtract(Duration(days: currentStreak - 1)),
+      );
       return StreakSummary(
         currentStreak: currentStreak,
         longestStreak: longest > currentStreak ? longest : currentStreak,
@@ -174,6 +179,7 @@ class RewardsDomain {
         canRecover: false,
         lastCompletedDateKey: lastKey,
         missedDateKeys: const [],
+        streakStartedDateKey: startKey,
       );
     }
 
@@ -230,6 +236,208 @@ class RewardsDomain {
       canRecover: cost != null && previousStreak > 0,
       lastCompletedDateKey: lastKey,
       missedDateKeys: missedKeys,
+      streakStartedDateKey: null,
+    );
+  }
+
+  static String monthKeyOf(DateTime date) =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}';
+
+  /// Grants +1 monthly free pass when entering a new calendar month (max 2 held).
+  StreakWallet syncMonthlyGift(StreakWallet? existing, DateTime now) {
+    final mKey = monthKeyOf(now);
+    if (existing == null || existing.monthKey.isEmpty) {
+      return StreakWallet(monthKey: mKey, savedPasses: 1);
+    }
+    if (existing.monthKey == mKey) return existing;
+    return StreakWallet(
+      monthKey: mKey,
+      savedPasses:
+          (existing.savedPasses + 1).clamp(0, StreakWallet.maxSavedPasses),
+      recoveriesUsedThisMonth: 0,
+      purchasesThisMonth: 0,
+    );
+  }
+
+  /// Purchases +1 pass into [StreakWallet] (500 pts first buy of month, else 1000).
+  ({
+    bool success,
+    String message,
+    StreakWallet wallet,
+    List<RewardTransaction> ledger,
+  }) buyRecoveryPass({
+    required StreakWallet wallet,
+    required List<RewardTransaction> ledger,
+    required DateTime now,
+  }) {
+    final synced = syncMonthlyGift(wallet, now);
+    if (!synced.canBuyPass) {
+      return (
+        success: false,
+        message: 'Chỉ có thể tích trữ tối đa ${StreakWallet.maxSavedPasses} lượt khôi phục.',
+        wallet: synced,
+        ledger: ledger,
+      );
+    }
+    final price = synced.nextBuyPrice;
+    final balance = balanceFromLedger(ledger);
+    if (balance < price) {
+      return (
+        success: false,
+        message: 'Cần $price điểm thưởng (hiện có $balance điểm).',
+        wallet: synced,
+        ledger: ledger,
+      );
+    }
+
+    final tx = RewardTransaction(
+      id: 'buy_pass_${now.microsecondsSinceEpoch}',
+      dateKey: ThetaDateUtils.toDateKey(now),
+      type: RewardTransactionType.spendRecovery,
+      delta: -price,
+      reason: 'Mua lượt khôi phục chuỗi',
+      createdAt: now,
+    );
+    final updatedWallet = synced.copyWith(
+      savedPasses: synced.savedPasses + 1,
+      purchasesThisMonth: synced.purchasesThisMonth + 1,
+      clearNote: true,
+    );
+    return (
+      success: true,
+      message: 'Đã mua 1 lượt khôi phục (-$price điểm).',
+      wallet: updatedWallet,
+      ledger: [tx, ...ledger],
+    );
+  }
+
+  /// Applies monthly wallet recovery:
+  /// - Uses held [StreakWallet.savedPasses] first
+  /// - Otherwise auto-buys emergency pass at +50% (750 pts first buy/month, else 1500)
+  /// - Capped at 3 recoveries per calendar month.
+  ({
+    bool recovered,
+    String? message,
+    StreakWallet wallet,
+    List<RewardTransaction> ledger,
+    Map<String, DailyProgress> progressMap,
+  }) recoverWithWallet({
+    required StreakWallet wallet,
+    required List<RewardTransaction> ledger,
+    required Map<String, DailyProgress> progressMap,
+    required DateTime now,
+  }) {
+    final synced = syncMonthlyGift(wallet, now);
+    final summary = summarizeStreak(progressMap: progressMap, now: now);
+    if (summary.currentStreak > 0 || summary.missedDays <= 0) {
+      return (
+        recovered: false,
+        message: null,
+        wallet: synced,
+        ledger: ledger,
+        progressMap: progressMap,
+      );
+    }
+
+    final missed = summary.missedDays;
+    if (missed > synced.remainingRecoveriesThisMonth ||
+        summary.missedDateKeys.length != missed) {
+      return (
+        recovered: false,
+        message: null,
+        wallet: synced,
+        ledger: ledger,
+        progressMap: progressMap,
+      );
+    }
+
+    // Simulate cost & pass consumption for all missed days in this gap.
+    var tempPasses = synced.savedPasses;
+    var tempPurchases = synced.purchasesThisMonth;
+    var totalEmergencyCost = 0;
+    var passesConsumed = 0;
+    var emergencyBuys = 0;
+
+    for (var i = 0; i < missed; i++) {
+      if (tempPasses > 0) {
+        tempPasses--;
+        passesConsumed++;
+      } else {
+        final price = tempPurchases == 0
+            ? StreakWallet.firstEmergencyPrice
+            : StreakWallet.regularEmergencyPrice;
+        totalEmergencyCost += price;
+        tempPurchases++;
+        emergencyBuys++;
+      }
+    }
+
+    final balance = balanceFromLedger(ledger);
+    if (balance < totalEmergencyCost) {
+      return (
+        recovered: false,
+        message:
+            'Cần $totalEmergencyCost điểm để tự động mua khôi phục khẩn cấp (hiện có $balance điểm).',
+        wallet: synced,
+        ledger: ledger,
+        progressMap: progressMap,
+      );
+    }
+
+    final updatedProgress = Map<String, DailyProgress>.from(progressMap);
+    for (final key in summary.missedDateKeys) {
+      final existing = updatedProgress[key];
+      updatedProgress[key] = existing != null
+          ? existing.copyWith(streakRecovered: true)
+          : DailyProgress(
+              dateKey: key,
+              studyMinutes: 0,
+              minTargetMinutes: 10,
+              goalMet: false,
+              streakRecovered: true,
+            );
+    }
+
+    var updatedLedger = List<RewardTransaction>.from(ledger);
+    if (totalEmergencyCost > 0) {
+      final txId =
+          'auto_recover_${summary.lastCompletedDateKey}_${summary.missedDateKeys.last}';
+      if (!updatedLedger.any((t) => t.id == txId)) {
+        updatedLedger = [
+          RewardTransaction(
+            id: txId,
+            dateKey: ThetaDateUtils.toDateKey(now),
+            type: RewardTransactionType.spendRecovery,
+            delta: -totalEmergencyCost,
+            reason: 'Tự động khôi phục chuỗi khẩn cấp ($missed ngày)',
+            createdAt: now,
+          ),
+          ...updatedLedger,
+        ];
+      }
+    }
+
+    final noteParts = <String>[
+      if (passesConsumed > 0) 'đã dùng $passesConsumed lượt khôi phục',
+      if (emergencyBuys > 0)
+        'đã tự động mua khẩn cấp (-$totalEmergencyCost điểm)',
+    ];
+    final note =
+        'Tự động giữ chuỗi ${summary.recoverableStreak} ngày: ${noteParts.join(', ')}.';
+
+    final updatedWallet = synced.copyWith(
+      savedPasses: tempPasses,
+      recoveriesUsedThisMonth: synced.recoveriesUsedThisMonth + missed,
+      purchasesThisMonth: tempPurchases,
+      lastAutoRecoveryNote: note,
+    );
+
+    return (
+      recovered: true,
+      message: note,
+      wallet: updatedWallet,
+      ledger: updatedLedger,
+      progressMap: updatedProgress,
     );
   }
 
@@ -336,14 +544,49 @@ class RewardsDomain {
   }
 
   static const List<AchievementDefinition> definitions = [
+    // Starter achievements (visible guide to using Theta)
+    AchievementDefinition(
+      id: 'first_rule',
+      title: 'Đặt giới hạn đầu tiên',
+      description: 'Vào tab Thói quen và đặt giới hạn thời gian cho 1 ứng dụng.',
+      icon: Icons.smartphone_rounded,
+      targetValue: 1,
+      bonusPoints: 20,
+    ),
+    AchievementDefinition(
+      id: 'first_goal',
+      title: 'Tạo mục tiêu đầu tiên',
+      description: 'Tạo 1 mục tiêu học tập trong tab Mục tiêu.',
+      icon: Icons.track_changes_rounded,
+      targetValue: 1,
+      bonusPoints: 20,
+    ),
     AchievementDefinition(
       id: 'first_session',
-      title: 'Bước khởi đầu',
-      description: 'Hoàn thành phiên học tập đầu tiên.',
+      title: 'Hoàn thành Giờ học',
+      description: 'Hoàn thành ít nhất 1 chặng học hoặc 1 phiên Tập trung.',
       icon: Icons.play_circle_outline_rounded,
       targetValue: 1,
       bonusPoints: 20,
     ),
+    AchievementDefinition(
+      id: 'goal_crusher',
+      title: 'Chinh phục mục tiêu',
+      description: 'Hoàn thành 1 mục tiêu học tập trong ngày.',
+      icon: Icons.task_alt_rounded,
+      targetValue: 1,
+      bonusPoints: 25,
+    ),
+    AchievementDefinition(
+      id: 'streak_3',
+      title: 'Nhịp điệu 3 ngày',
+      description: 'Duy trì chuỗi hoàn thành mục tiêu 3 ngày liên tiếp.',
+      icon: Icons.local_fire_department_outlined,
+      targetValue: 3,
+      bonusPoints: 35,
+    ),
+
+    // Hidden achievements (revealed only once unlocked)
     AchievementDefinition(
       id: 'study_60m',
       title: 'Một giờ tập trung',
@@ -351,6 +594,7 @@ class RewardsDomain {
       icon: Icons.hourglass_top_rounded,
       targetValue: 60,
       bonusPoints: 30,
+      isHidden: true,
     ),
     AchievementDefinition(
       id: 'study_300m',
@@ -359,14 +603,7 @@ class RewardsDomain {
       icon: Icons.workspace_premium_outlined,
       targetValue: 300,
       bonusPoints: 60,
-    ),
-    AchievementDefinition(
-      id: 'streak_3',
-      title: 'Nhịp điệu 3 ngày',
-      description: 'Duy trì chuỗi học tập 3 ngày liên tiếp.',
-      icon: Icons.local_fire_department_outlined,
-      targetValue: 3,
-      bonusPoints: 35,
+      isHidden: true,
     ),
     AchievementDefinition(
       id: 'streak_7',
@@ -375,30 +612,25 @@ class RewardsDomain {
       icon: Icons.military_tech_outlined,
       targetValue: 7,
       bonusPoints: 80,
+      isHidden: true,
     ),
     AchievementDefinition(
-      id: 'goal_crusher',
-      title: 'Hoàn thành mục tiêu',
-      description: 'Đạt ít nhất 1 mục tiêu học tập trong ngày.',
-      icon: Icons.task_alt_rounded,
-      targetValue: 1,
-      bonusPoints: 25,
-    ),
-    AchievementDefinition(
-      id: 'planner_pro',
-      title: 'Chuyển đổi thông minh',
-      description: 'Chấp nhận mục tiêu từ gợi ý thời gian giải trí.',
-      icon: Icons.auto_awesome_outlined,
-      targetValue: 1,
-      bonusPoints: 20,
+      id: 'streak_30',
+      title: 'Bậc thầy kỷ luật',
+      description: 'Duy trì chuỗi học tập 30 ngày liên tiếp.',
+      icon: Icons.auto_awesome_rounded,
+      targetValue: 30,
+      bonusPoints: 200,
+      isHidden: true,
     ),
     AchievementDefinition(
       id: 'baseline_reducer',
       title: 'Giảm giải trí 20%',
-      description: 'Giảm thời gian giải trí hôm nay ít nhất 20% so với baseline 7 ngày.',
+      description: 'Giảm thời gian giải trí hôm nay ít nhất 20% so với TB 7 ngày.',
       icon: Icons.trending_down_rounded,
       targetValue: 1,
       bonusPoints: 40,
+      isHidden: true,
     ),
   ];
 
@@ -416,6 +648,7 @@ class RewardsDomain {
     required AnalyticsReport analytics,
     required StreakSummary streak,
     required DateTime now,
+    Map<String, TrackedApp> trackedApps = const {},
   }) {
     final completedSessions =
         sessions.where((s) => s.status != SessionStatus.cancelled).length;
@@ -423,8 +656,7 @@ class RewardsDomain {
         sessions.fold<int>(0, (sum, s) => sum + s.validMinutes);
     final completedGoalsDays =
         progressMap.values.where((p) => p.completedGoalIds.isNotEmpty).length;
-    final autoGoalsCount =
-        goals.where((g) => g.source == GoalSource.autoSuggested).length;
+    final rulesCount = trackedApps.values.where((a) => a.rule != null).length;
     final baselineReduced = analytics.sevenDayBaselineMinutes >= 20 &&
             analytics.todayEntertainmentMinutes > 0 &&
             analytics.todayEntertainmentMinutes <=
@@ -433,13 +665,15 @@ class RewardsDomain {
         : 0;
 
     final metricById = <String, int>{
+      'first_rule': rulesCount,
+      'first_goal': goals.length,
       'first_session': completedSessions,
+      'goal_crusher': completedGoalsDays,
+      'streak_3': streak.longestStreak,
       'study_60m': totalStudyMinutes,
       'study_300m': totalStudyMinutes,
-      'streak_3': streak.longestStreak,
       'streak_7': streak.longestStreak,
-      'goal_crusher': completedGoalsDays,
-      'planner_pro': autoGoalsCount,
+      'streak_30': streak.longestStreak,
       'baseline_reducer': baselineReduced,
     };
 

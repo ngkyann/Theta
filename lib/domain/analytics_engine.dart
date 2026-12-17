@@ -1,4 +1,5 @@
 import '../models/daily_progress.dart';
+import '../models/learning_session.dart';
 import '../models/tracked_app.dart';
 import '../models/usage_daily.dart';
 import 'date_utils.dart';
@@ -50,10 +51,17 @@ class AnalyticsReport {
     required this.last7Days,
     required this.topApps7Days,
     required this.activeTrackedDaysCount,
+    this.todayTotalPhoneMinutes = 0,
+    this.studyPeakHour,
+    this.studyPeakHourMinutes = 0,
+    this.hourlyStudyDistribution = const [
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
   });
 
   final int todayEntertainmentMinutes;
   final int todayStudyMinutes;
+  final int todayTotalPhoneMinutes;
   final int sevenDayBaselineMinutes;
   final int sevenDayAvgStudyMinutes;
   final int previousSevenDayEntertainmentAvg;
@@ -62,6 +70,9 @@ class AnalyticsReport {
   final int? peakHour;
   final int peakHourMinutes;
   final List<int> hourlyDistribution;
+  final int? studyPeakHour;
+  final int studyPeakHourMinutes;
+  final List<int> hourlyStudyDistribution;
   final List<DailyStatPoint> last7Days;
   final List<AppUsageSummary> topApps7Days;
   final int activeTrackedDaysCount;
@@ -76,6 +87,7 @@ class AnalyticsEngine {
     required List<UsageDaily> usageRecords,
     required Map<String, TrackedApp> trackedApps,
     required Map<String, DailyProgress> dailyProgress,
+    List<LearningSession> sessions = const [],
   }) {
     final todayKey = ThetaDateUtils.toDateKey(now);
     final trailing14 = ThetaDateUtils.trailingDateKeys(now, 14);
@@ -90,11 +102,15 @@ class AnalyticsEngine {
     final filterByTracked = trackedPackages.isNotEmpty;
 
     final dailyEntertainment = <String, int>{};
+    var todayTotalPhoneMinutes = 0;
     final hourly = List<int>.filled(24, 0);
     final appMinutes7d = <String, int>{};
     final appOpens7d = <String, int>{};
 
     for (final record in usageRecords) {
+      if (record.dateKey == todayKey) {
+        todayTotalPhoneMinutes += record.totalMinutes;
+      }
       if (filterByTracked && !trackedPackages.contains(record.packageName)) {
         continue;
       }
@@ -109,6 +125,24 @@ class AnalyticsEngine {
             (appMinutes7d[record.packageName] ?? 0) + record.totalMinutes;
         appOpens7d[record.packageName] =
             (appOpens7d[record.packageName] ?? 0) + record.openCount;
+      }
+    }
+
+    // Compute hourly study distribution from completed sessions in last 7 days
+    final studyHourly = List<int>.filled(24, 0);
+    for (final s in sessions) {
+      if (s.status == SessionStatus.cancelled || s.validMinutes <= 0) continue;
+      if (!last7Set.contains(s.dateKey)) continue;
+      final hour = s.endedAt.hour.clamp(0, 23);
+      studyHourly[hour] += s.validMinutes;
+    }
+
+    int? studyPeakHour;
+    var studyPeakMinutes = 0;
+    for (var h = 0; h < 24; h++) {
+      if (studyHourly[h] > studyPeakMinutes) {
+        studyPeakMinutes = studyHourly[h];
+        studyPeakHour = h;
       }
     }
 
@@ -180,6 +214,7 @@ class AnalyticsEngine {
     return AnalyticsReport(
       todayEntertainmentMinutes: dailyEntertainment[todayKey] ?? 0,
       todayStudyMinutes: dailyProgress[todayKey]?.studyMinutes ?? 0,
+      todayTotalPhoneMinutes: todayTotalPhoneMinutes,
       sevenDayBaselineMinutes: baseline,
       sevenDayAvgStudyMinutes: (totalStudyLast7 / 7).round(),
       previousSevenDayEntertainmentAvg: prevAvg,
@@ -187,6 +222,9 @@ class AnalyticsEngine {
       peakHour: peakHour,
       peakHourMinutes: peakMinutes,
       hourlyDistribution: hourly,
+      studyPeakHour: studyPeakHour,
+      studyPeakHourMinutes: studyPeakMinutes,
+      hourlyStudyDistribution: studyHourly,
       last7Days: points,
       topApps7Days: topApps,
       activeTrackedDaysCount: activeEntDays,

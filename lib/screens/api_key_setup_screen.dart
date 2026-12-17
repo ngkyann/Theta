@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../config/api_config.dart';
 import '../state/theta_controller.dart';
 import '../theme/app_theme.dart';
 import 'privacy_policy_screen.dart';
@@ -17,6 +18,10 @@ class ApiKeySetupScreen extends StatefulWidget {
 class _ApiKeySetupScreenState extends State<ApiKeySetupScreen> {
   static const _studioUrl = 'https://aistudio.google.com/apikey';
 
+  // Inject the key at build time; do not commit a real API key to source control.
+  static const _runtimeEnvApiKey =
+      String.fromEnvironment('THETA_GEMINI_API_KEY');
+
   late final TextEditingController _keyController;
   late bool _enabled;
   bool _obscure = true;
@@ -27,8 +32,16 @@ class _ApiKeySetupScreenState extends State<ApiKeySetupScreen> {
   void initState() {
     super.initState();
     final settings = widget.controller.settings;
-    _keyController = TextEditingController(text: settings.byokApiKey);
-    _enabled = settings.aiConsentGranted || settings.byokApiKey.isNotEmpty;
+    final configuredKey = settings.byokApiKey.trim().isNotEmpty
+        ? settings.byokApiKey
+        : (_runtimeEnvApiKey.isNotEmpty
+            ? _runtimeEnvApiKey
+            : ApiConfig.geminiApiKey);
+    _keyController = TextEditingController(text: configuredKey);
+    _enabled = settings.aiConsentGranted ||
+        settings.byokApiKey.isNotEmpty ||
+        _runtimeEnvApiKey.trim().isNotEmpty ||
+        ApiConfig.geminiApiKey.trim().isNotEmpty;
   }
 
   @override
@@ -207,7 +220,7 @@ class _ApiKeySetupScreenState extends State<ApiKeySetupScreen> {
                     number: '3',
                     title: 'Dán API Key vào ô bên dưới',
                     description:
-                        'Key cá nhân bắt đầu bằng AIza... và được lưu an toàn ngay trên thiết bị của bạn để kết nối Gemini 3.5 Flash-Lite.',
+                        'Key cá nhân bắt đầu bằng AIza... và được lưu an toàn ngay trên thiết bị của bạn để kết nối AI',
                   ),
                 ],
               ),

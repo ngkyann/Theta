@@ -9,6 +9,7 @@ class AchievementDefinition {
     required this.icon,
     required this.targetValue,
     required this.bonusPoints,
+    this.isHidden = false,
   });
 
   final String id;
@@ -17,6 +18,7 @@ class AchievementDefinition {
   final IconData icon;
   final int targetValue;
   final int bonusPoints;
+  final bool isHidden;
 }
 
 /// Persisted unlock state and progress for an achievement.

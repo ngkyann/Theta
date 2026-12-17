@@ -72,6 +72,66 @@ class GoalPlanner {
     );
   }
 
+  /// Splits [totalMinutes] into alternating Study - Break - Study blocks
+  /// according to [ratioParts] (each unit = 10% of [totalMinutes], summing to 10).
+  /// For example `[4, 2, 4]` on 50m -> Học 20p -> Nghỉ 10p -> Học 20p.
+  List<LearningStep> generateRatioPlan({
+    required String topic,
+    required String subject,
+    required int totalMinutes,
+    List<int> ratioParts = const [4, 2, 4],
+    int startHour = 19,
+    int startMinute = 0,
+    String idPrefix = 'ratio',
+  }) {
+    final safeTotal = totalMinutes.clamp(10, 240);
+    final validParts = ratioParts.where((p) => p > 0).toList();
+    final parts = validParts.isEmpty ? const [4, 2, 4] : validParts;
+    final partSum = parts.fold<int>(0, (sum, p) => sum + p).clamp(1, 100);
+
+    final steps = <LearningStep>[];
+    var cursorMinutes = startHour * 60 + startMinute;
+    var allocated = 0;
+    var studyPartNum = 0;
+
+    for (var i = 0; i < parts.length; i++) {
+      final isBreak = i.isOdd; // 0: Học, 1: Nghỉ, 2: Học, ...
+      final isLast = i == parts.length - 1;
+      final duration = isLast
+          ? (safeTotal - allocated).clamp(1, safeTotal)
+          : ((safeTotal * parts[i]) / partSum).round().clamp(1, safeTotal - (parts.length - 1 - i));
+      allocated += duration;
+
+      final rangeStart = _formatClock(cursorMinutes);
+      cursorMinutes += duration;
+      final rangeEnd = _formatClock(cursorMinutes);
+
+      String title;
+      if (isBreak) {
+        title = 'Nghỉ giải lao ($duration phút)';
+      } else {
+        studyPartNum++;
+        final cleanTopic = topic.trim().isEmpty ? subject : topic.trim();
+        title = parts.length == 1
+            ? '$cleanTopic ($duration phút)'
+            : 'Học phần $studyPartNum · $cleanTopic ($duration phút)';
+      }
+
+      steps.add(
+        LearningStep(
+          id: '${idPrefix}_${i + 1}',
+          index: i + 1,
+          timeRange: '$rangeStart–$rangeEnd',
+          title: title,
+          durationMinutes: duration,
+          points: isBreak ? 0 : (duration * 2).clamp(10, 200),
+          isBreak: isBreak,
+        ),
+      );
+    }
+    return steps;
+  }
+
   /// Splits [totalMinutes] into 5-minute micro-tasks (+10 điểm each) with a 5-minute
   /// mid-session break (`Nghỉ ngắn`) when [totalMinutes] >= 35.
   List<LearningStep> generateMicroPlan({

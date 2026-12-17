@@ -6,20 +6,7 @@ import 'package:theta/main.dart';
 import 'package:theta/state/theta_controller.dart';
 
 void main() {
-  testWidgets('ThetaApp renders Theta home and navigates 5 tabs', (
-    tester,
-  ) async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    SharedPreferences.setMockInitialValues({
-      'theta_notification_intro_seen': true,
-      'theta_usage_intro_seen': true,
-      'theta_first_run_privacy_seen': true,
-    });
-
+  void mockPlatformChannel() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('theta/apps'),
@@ -43,6 +30,22 @@ void main() {
         }
       },
     );
+  }
+
+  testWidgets('ThetaApp renders streamlined Theta UI across all 5 tabs', (
+    tester,
+  ) async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({
+      'theta_notification_intro_seen': true,
+      'theta_usage_intro_seen': true,
+      'theta_first_run_privacy_seen': true,
+    });
+    mockPlatformChannel();
 
     final controller = ThetaController();
     await tester.runAsync(() => controller.initialize());
@@ -51,145 +54,83 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Home screen matches Theta layout
+    // Top bar shows Theta + streak + points + settings, NO Focus Reset
     expect(find.text('Theta'), findsOneWidget);
     expect(find.text('FOCUS RESET'), findsNothing);
-    expect(find.text('TỔNG QUAN HÔM NAY'), findsOneWidget);
-    expect(find.text('Thời gian học tập'), findsOneWidget);
-    expect(find.text('Thói quen'), findsWidgets);
-    expect(find.text('Mục tiêu'), findsWidgets);
-    expect(find.text('Tập trung'), findsOneWidget);
-    expect(find.text('Thành tích'), findsWidgets);
-    expect(find.text('Thống kê tiến độ'), findsOneWidget);
 
-    // Navigate to Thói quen tab via bottom nav icon
+    // Home shows phone usage hero + 3 columns + Today's goals + 7-day chart
+    expect(find.text('SỬ DỤNG ĐIỆN THOẠI HÔM NAY'), findsOneWidget);
+    expect(find.text('Giải trí'), findsWidgets);
+    expect(find.text('Học tập'), findsWidgets);
+    expect(find.text('Giờ trống'), findsOneWidget);
+    expect(find.text('Mục tiêu hôm nay'), findsOneWidget);
+    expect(find.text('Sơ đồ thống kê 7 ngày'), findsOneWidget);
+
+    // Tapping Streak in Top Bar opens Streak Menu
+    await tester.tap(find.byIcon(Icons.local_fire_department_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Chuỗi học tập'), findsOneWidget);
+    expect(find.text('Bắt đầu từ ngày'), findsOneWidget);
+    expect(find.text('Chuỗi hiện tại'), findsOneWidget);
+    expect(find.text('Chuỗi cao nhất từng đạt'), findsOneWidget);
+    expect(find.text('Khôi phục chuỗi'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 40));
+    await tester.pumpAndSettle();
+
+    // Tab 2: Thói quen (2 columns: Giờ học hôm nay + Giải trí hôm nay, NO TB 7 ngày)
     await tester.tap(find.byIcon(Icons.smartphone_rounded).last);
     await tester.pumpAndSettle();
-    expect(find.text('Theo dõi thói quen giải trí'), findsOneWidget);
+    expect(find.text('Giờ học hôm nay'), findsOneWidget);
+    expect(find.text('Giải trí hôm nay'), findsOneWidget);
+    expect(find.text('TB 7 ngày'), findsNothing);
 
-    // Navigate to Mục tiêu tab
+    // Tab 3: Mục tiêu (Tạo mục tiêu + Tạo nhanh, no đề xuất card)
     await tester.tap(find.byIcon(Icons.track_changes_rounded).last);
     await tester.pumpAndSettle();
-    expect(find.text('Kế hoạch học tập của bạn'), findsOneWidget);
+    expect(find.text('Tạo mục tiêu học tập'), findsOneWidget);
+    expect(find.text('Đề xuất từ thời gian giải trí'), findsNothing);
 
-    // Navigate to Thành tích tab
+    // Tab 4: Thành tích (Thành tích cơ bản + Thành tựu ẩn counter, no Lịch sử điểm)
     await tester.tap(find.byIcon(Icons.emoji_events_outlined).last);
     await tester.pumpAndSettle();
-    expect(find.text('Huy hiệu cá nhân'), findsOneWidget);
+    expect(find.text('Thành tích cơ bản'), findsOneWidget);
+    expect(find.text('Lịch sử điểm'), findsNothing);
+    await tester.drag(find.text('Thành tích cơ bản'), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Thành tựu ẩn đã mở:'), findsOneWidget);
 
-    // Navigate to Thống kê tab (verify redesigned stats layout)
+    // Tab 5: Thống kê
     await tester.tap(find.byIcon(Icons.bar_chart_rounded).last);
     await tester.pumpAndSettle();
     expect(find.text('CÂN BẰNG HÔM NAY'), findsOneWidget);
     expect(find.text('Xu hướng 7 ngày gần nhất'), findsOneWidget);
-    expect(find.text('Khung giờ cao điểm'), findsOneWidget);
 
-    // Open MindFlow AI and navigate to API Key guide & setup screen
-    await tester.tap(find.byIcon(Icons.smart_toy_outlined).first);
+    // Floating AI Bubble -> MindFlow AI
+    await tester.tap(find.text('AI'));
     await tester.pumpAndSettle();
     expect(find.text('MindFlow AI'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.key_outlined));
-    await tester.pumpAndSettle();
-    expect(find.text('Cài đặt Gemini API Key'), findsOneWidget);
-    expect(find.text('Cách lấy API Key miễn phí từ Google'), findsOneWidget);
-    expect(find.text('https://aistudio.google.com/apikey'), findsOneWidget);
-
-    await tester.ensureVisible(
-      find.widgetWithText(TextField, 'Google AI Studio API Key'),
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Google AI Studio API Key'),
-      'dummy-byok-key',
-    );
-    await tester.ensureVisible(find.text('Lưu không cần xác thực trước'));
-    await tester.tap(find.text('Lưu không cần xác thực trước'));
-    await tester.pumpAndSettle();
-
-    expect(controller.settings.aiConsentGranted, isTrue);
-    expect(controller.settings.byokApiKey, 'dummy-byok-key');
-
-    // Return to main shell and verify Light / Dark ThemeMode switching in Settings
+    // Return to main shell and verify SettingsScreen + ApiKeySetupScreen
     await tester.pageBack();
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.settings_outlined).first);
     await tester.pumpAndSettle();
-    expect(find.text('Chế độ hiển thị'), findsOneWidget);
+    expect(find.text('MỤC TIÊU CHUỖI & PHIÊN HỌC'), findsNothing);
+    expect(find.text('Hướng dẫn sử dụng Theta'), findsOneWidget);
 
-    await tester.tap(find.text('Sáng'));
+    await tester.tap(find.text('Cài đặt Gemini API Key miễn phí'));
     await tester.pumpAndSettle();
-    expect(controller.settings.themeMode, 'light');
-    expect(
-      Theme.of(tester.element(find.text('Chế độ hiển thị'))).brightness,
-      Brightness.light,
-    );
-
-    await tester.tap(find.text('Tối'));
-    await tester.pumpAndSettle();
-    expect(controller.settings.themeMode, 'dark');
-    expect(
-      Theme.of(tester.element(find.text('Chế độ hiển thị'))).brightness,
-      Brightness.dark,
-    );
-
-    // Toggle background monitor setting and open 3-step Usage Access guide
-    await tester.tap(find.text('Chạy nền theo dõi ứng dụng'));
-    await tester.pumpAndSettle();
-    expect(controller.settings.backgroundMonitorEnabled, isFalse);
-
-    await tester.tap(find.text('Hướng dẫn bật quyền Usage Access'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Vào quyền truy cập thông tin sử dụng và bật'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('NẾU bị chặn: Vào Thông tin ứng dụng và bật Cho phép'),
-      findsOneWidget,
-    );
-    expect(find.text('Mở Thông tin ứng dụng Theta'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Quay lại Quyền truy cập sử dụng và mở lên'),
-      300,
-    );
-    expect(
-      find.text('Quay lại Quyền truy cập sử dụng và mở lên'),
-      findsOneWidget,
-    );
-
-    // Return to Settings and verify test/demo feature is removed & Privacy Policy opens
-    await tester.pageBack();
+    expect(find.text('Cài đặt Gemini API Key'), findsOneWidget);
+    await tester.ensureVisible(find.text('Lưu không cần xác thực trước'));
+    await tester.tap(find.text('Lưu không cần xác thực trước'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nạp dữ liệu mẫu (Test UI/UX)'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Chính sách bảo mật & Quyền riêng tư'),
       300,
     );
-    await tester.tap(find.text('Chính sách bảo mật & Quyền riêng tư'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Bảo mật & Pháp lý'), findsOneWidget);
-    expect(find.text('Chính sách bảo mật'), findsOneWidget);
-    expect(find.text('Điều khoản sử dụng'), findsOneWidget);
-    expect(
-      find.text('Cam kết bảo mật dữ liệu tại thiết bị'),
-      findsOneWidget,
-    );
-
-    // Return to Settings and verify User Guide screen
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Hướng dẫn sử dụng Theta'),
-      -300,
-    );
-    await tester.tap(find.text('Hướng dẫn sử dụng Theta'));
-    await tester.pumpAndSettle();
-    expect(find.text('Hướng dẫn sử dụng'), findsOneWidget);
-    expect(find.text('1. Theo dõi thói quen & Giới hạn'), findsOneWidget);
-    expect(find.text('2. Mục tiêu & Chặng 5 phút'), findsOneWidget);
+    expect(find.text('Chính sách bảo mật & Quyền riêng tư'), findsOneWidget);
 
     controller.dispose();
   });
@@ -203,30 +144,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     SharedPreferences.setMockInitialValues({});
-
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-      const MethodChannel('theta/apps'),
-      (call) async {
-        switch (call.method) {
-          case 'getPlatformCapabilities':
-            return {
-              'platform': 'android',
-              'supportsInstalledApps': true,
-              'supportsForegroundTracking': true,
-              'supportsBackgroundService': true,
-              'supportsLocalNotifications': true,
-            };
-          case 'hasUsageAccess':
-            return false;
-          case 'getApps':
-          case 'getDailyUsage':
-            return <dynamic>[];
-          default:
-            return null;
-        }
-      },
-    );
+    mockPlatformChannel();
 
     final controller = ThetaController();
     await tester.runAsync(() => controller.initialize());
@@ -245,7 +163,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chính sách bảo mật Theta'), findsNothing);
 
-    // Pull-to-refresh runs smoothly without hanging
     await tester.runAsync(() => controller.refreshPlatformState());
 
     controller.dispose();

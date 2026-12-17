@@ -186,93 +186,6 @@ class SettingsScreen extends StatelessWidget {
                             onTap: controller.requestNotificationPermission,
                           ),
                         ],
-                        const Divider(height: 1),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 17,
-                                color: p.textSecondary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Nền tảng ${caps.platformName.toUpperCase()}: ${caps.trackingTransparencySummary}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: p.textSecondary,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-                  const _SectionHeader('MỤC TIÊU CHUỖI & PHIÊN HỌC'),
-                  const SizedBox(height: 8),
-                  _SettingsCard(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: Icon(
-                            Icons.local_fire_department_outlined,
-                            color: p.amber,
-                          ),
-                          title: const Text(
-                            'Thời gian giữ chuỗi/ngày',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: const Text(
-                            'Mốc hoàn thành trước 00:00 mỗi ngày',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          trailing: DropdownButton<int>(
-                            value: s.dailyStreakMinMinutes,
-                            underline: const SizedBox.shrink(),
-                            items: const [10, 15, 20, 30, 45, 60]
-                                .map(
-                                  (m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text('$m phút'),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) {
-                                controller.updateSettings(
-                                  s.copyWith(dailyStreakMinMinutes: v),
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        SwitchListTile(
-                          secondary: Icon(
-                            Icons.coffee_outlined,
-                            color: p.emerald,
-                          ),
-                          value: s.breakRemindersEnabled,
-                          onChanged: (v) => controller.updateSettings(
-                            s.copyWith(breakRemindersEnabled: v),
-                          ),
-                          title: const Text(
-                            'Nhắc nghỉ giữa phiên học',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            'Nhắc mỗi ${s.breakIntervalMinutes} phút khi học',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -289,7 +202,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         controller.hasByokKey && s.aiConsentGranted
-                            ? 'Đã kết nối · gemini-3.5-flash-lite'
+                            ? 'Đã kết nối'
                             : 'Hướng dẫn lấy API Key Google AI Studio miễn phí',
                         style: const TextStyle(fontSize: 12),
                       ),

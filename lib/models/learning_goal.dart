@@ -25,7 +25,40 @@ enum GoalStatus {
       );
 }
 
-/// A 5-minute (or short) micro-task or break block inside a learning goal plan.
+/// User-defined checkable sub-task inside a learning goal.
+class LearningSubTask {
+  const LearningSubTask({
+    required this.id,
+    required this.title,
+    this.completed = false,
+  });
+
+  final String id;
+  final String title;
+  final bool completed;
+
+  LearningSubTask copyWith({String? title, bool? completed}) =>
+      LearningSubTask(
+        id: id,
+        title: title ?? this.title,
+        completed: completed ?? this.completed,
+      );
+
+  factory LearningSubTask.fromJson(Map<String, dynamic> json) =>
+      LearningSubTask(
+        id: json['id'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        completed: json['completed'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'completed': completed,
+      };
+}
+
+/// A 5-minute (or ratio-based) study or break block inside a learning goal plan.
 class LearningStep {
   const LearningStep({
     required this.id,
@@ -103,6 +136,8 @@ class LearningGoal {
     this.preferredTime,
     this.conversionRatio,
     this.steps = const [],
+    this.subTasks = const [],
+    this.ratioPattern = '4/2/4',
   });
 
   final String id;
@@ -114,9 +149,11 @@ class LearningGoal {
   final GoalSource source;
   final GoalStatus status;
   final DateTime createdAt;
-  final String? preferredTime; // Optional HH:mm reminder / start time
+  final String? preferredTime; // Optional HH:mm study time
   final double? conversionRatio;
   final List<LearningStep> steps;
+  final List<LearningSubTask> subTasks;
+  final String ratioPattern;
 
   bool isScheduledFor(DateTime date) =>
       status == GoalStatus.active && scheduleDays.contains(date.weekday);
@@ -127,6 +164,8 @@ class LearningGoal {
   int get totalStudyStepsCount => steps.where((s) => !s.isBreak).length;
 
   int get completedAllStepsCount => steps.where((s) => s.completed).length;
+
+  int get completedSubTasksCount => subTasks.where((t) => t.completed).length;
 
   LearningGoal copyWith({
     String? title,
@@ -139,6 +178,8 @@ class LearningGoal {
     bool clearPreferredTime = false,
     double? conversionRatio,
     List<LearningStep>? steps,
+    List<LearningSubTask>? subTasks,
+    String? ratioPattern,
   }) =>
       LearningGoal(
         id: id,
@@ -153,6 +194,8 @@ class LearningGoal {
             clearPreferredTime ? null : (preferredTime ?? this.preferredTime),
         conversionRatio: conversionRatio ?? this.conversionRatio,
         steps: steps ?? this.steps,
+        subTasks: subTasks ?? this.subTasks,
+        ratioPattern: ratioPattern ?? this.ratioPattern,
       );
 
   factory LearningGoal.fromJson(Map<String, dynamic> json) {
@@ -167,6 +210,13 @@ class LearningGoal {
             .map(LearningStep.fromJson)
             .toList()
         : const <LearningStep>[];
+    final rawSubTasks = json['subTasks'];
+    final subTasks = rawSubTasks is List
+        ? rawSubTasks
+            .whereType<Map<String, dynamic>>()
+            .map(LearningSubTask.fromJson)
+            .toList()
+        : const <LearningSubTask>[];
     return LearningGoal(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? 'Mục tiêu học tập',
@@ -180,6 +230,8 @@ class LearningGoal {
       preferredTime: json['preferredTime'] as String?,
       conversionRatio: (json['conversionRatio'] as num?)?.toDouble(),
       steps: steps,
+      subTasks: subTasks,
+      ratioPattern: json['ratioPattern'] as String? ?? '4/2/4',
     );
   }
 
@@ -195,5 +247,8 @@ class LearningGoal {
         if (preferredTime != null) 'preferredTime': preferredTime,
         if (conversionRatio != null) 'conversionRatio': conversionRatio,
         if (steps.isNotEmpty) 'steps': steps.map((s) => s.toJson()).toList(),
+        if (subTasks.isNotEmpty)
+          'subTasks': subTasks.map((t) => t.toJson()).toList(),
+        'ratioPattern': ratioPattern,
       };
 }

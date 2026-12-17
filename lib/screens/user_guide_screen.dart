@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../state/theta_controller.dart';
 import '../theme/app_theme.dart';
-import 'api_key_setup_screen.dart';
 import 'usage_permission_guide_screen.dart';
 
 class UserGuideScreen extends StatelessWidget {
@@ -142,7 +141,7 @@ class UserGuideScreen extends StatelessWidget {
               title: 'Trợ lý học tập MindFlow AI',
               bullets: const [
                 'Chạm biểu tượng AI ở góc trên để hỏi đáp bài học hoặc tự động chia nhỏ kế hoạch 5 phút.',
-                'Hoạt động ngay cả khi ngoại tuyến, hoặc kết nối Gemini AI miễn phí bằng API Key cá nhân.',
+                'Dùng được ngay, không cần cài đặt; khi ngoại tuyến sẽ tự chuyển sang gợi ý cục bộ.',
               ],
             ),
 
@@ -169,21 +168,6 @@ class UserGuideScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              ApiKeySetupScreen(controller: controller),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.key_outlined, size: 18),
-                    label: const Text('Kết nối Gemini AI'),
-                  ),
-                ),
               ],
             ),
           ],

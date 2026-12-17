@@ -64,6 +64,7 @@ class ThetaController extends ChangeNotifier {
   ActiveSessionDraft? _activeDraft;
   Map<String, DailyProgress> _dailyProgress = {};
   List<RewardTransaction> _ledger = [];
+  StreakWallet _streakWallet = const StreakWallet(monthKey: '');
   Map<String, AchievementState> _achievements = {};
   List<ChatMessage> _chatHistory = [];
   UserSettings _settings = const UserSettings();
@@ -94,6 +95,7 @@ class ThetaController extends ChangeNotifier {
   ActiveSessionDraft? get activeDraft => _activeDraft;
   Map<String, DailyProgress> get dailyProgress => _dailyProgress;
   List<RewardTransaction> get ledger => _ledger;
+  StreakWallet get streakWallet => _streakWallet;
   Map<String, AchievementState> get achievements => _achievements;
   List<ChatMessage> get chatHistory => _chatHistory;
   UserSettings get settings => _settings;
@@ -146,6 +148,7 @@ class ThetaController extends ChangeNotifier {
         usageRecords: _usageRecords,
         trackedApps: _trackedApps,
         dailyProgress: _dailyProgress,
+        sessions: _sessions,
       );
 
   StreakSummary get streak => _rewardsDomain.summarizeStreak(
@@ -178,10 +181,13 @@ class ThetaController extends ChangeNotifier {
       _activeDraft = _store!.loadActiveDraft();
       _dailyProgress = _store!.loadDailyProgress();
       _ledger = _store!.loadLedger();
+      _streakWallet =
+          _rewardsDomain.syncMonthlyGift(_store!.loadStreakWallet(), _now);
       _achievements = _store!.loadAchievements();
       _chatHistory = _store!.loadChatHistory();
       _settings = _store!.loadSettings();
 
+      await _applyAutoStreakRecovery();
       await refreshPlatformState(reloadApps: true);
       _syncFocusTicker();
       _syncDesktopMonitor();
@@ -545,7 +551,61 @@ class ThetaController extends ChangeNotifier {
   Future<void> resetGoalSteps(LearningGoal goal) async {
     final resetSteps =
         goal.steps.map((s) => s.copyWith(completed: false)).toList();
-    await saveGoal(goal.copyWith(steps: resetSteps));
+    final resetSubs =
+        goal.subTasks.map((t) => t.copyWith(completed: false)).toList();
+    await saveGoal(goal.copyWith(steps: resetSteps, subTasks: resetSubs));
+  }
+
+  /// Extracts 10% of today's entertainment duration; requires >= 10 minutes.
+  Future<LearningGoal?> createQuickGoalFromEntertainment() async {
+    final report = analytics;
+    final extracted = (report.todayEntertainmentMinutes * 0.10).round();
+    if (extracted < 10) return null;
+
+    final now = _now;
+    final target = extracted.clamp(10, 180);
+    final goal = LearningGoal(
+      id: 'quick_${now.microsecondsSinceEpoch}',
+      title: 'Học nhanh $target phút',
+      subject: 'Tập trung',
+      targetMinutes: target,
+      scheduleDays: const [1, 2, 3, 4, 5, 6, 7],
+      source: GoalSource.autoSuggested,
+      status: GoalStatus.active,
+      createdAt: now,
+      preferredTime:
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      ratioPattern: '4/2/4',
+      steps: _goalPlanner.generateRatioPlan(
+        topic: 'Học nhanh $target phút',
+        subject: 'Tập trung',
+        totalMinutes: target,
+        ratioParts: const [4, 2, 4],
+        startHour: now.hour,
+        startMinute: now.minute,
+        idPrefix: 'quick_${now.millisecondsSinceEpoch}',
+      ),
+    );
+    await saveGoal(goal);
+    return goal;
+  }
+
+  Future<void> toggleGoalSubTask(LearningGoal goal, String subTaskId) async {
+    final updatedSubs = goal.subTasks
+        .map((t) => t.id == subTaskId ? t.copyWith(completed: !t.completed) : t)
+        .toList();
+    final updatedGoal = goal.copyWith(subTasks: updatedSubs);
+    await saveGoal(updatedGoal);
+
+    final allSubsDone =
+        updatedSubs.isNotEmpty && updatedSubs.every((t) => t.completed);
+    final allStepsDone = updatedGoal.totalStudyStepsCount == 0 ||
+        updatedGoal.completedStudyStepsCount >= updatedGoal.totalStudyStepsCount;
+    if (allSubsDone &&
+        allStepsDone &&
+        !todayProgress.completedGoalIds.contains(goal.id)) {
+      await markGoalCompletedToday(updatedGoal);
+    }
   }
 
   Future<void> _syncGoalReminder(LearningGoal goal) async {
@@ -593,7 +653,7 @@ class ThetaController extends ChangeNotifier {
 
     final updatedProgress = existing.copyWith(
       studyMinutes: updatedMinutes,
-      goalMet: existing.goalMet || updatedMinutes >= existing.minTargetMinutes || completedIds.isNotEmpty,
+      goalMet: existing.goalMet || completedIds.isNotEmpty,
       completedGoalIds: completedIds,
     );
     _dailyProgress[key] = updatedProgress;
@@ -712,9 +772,7 @@ class ThetaController extends ChangeNotifier {
 
     _dailyProgress[key] = prev.copyWith(
       studyMinutes: updatedStudyMinutes,
-      goalMet: prev.goalMet ||
-          updatedStudyMinutes >= prev.minTargetMinutes ||
-          completedIds.isNotEmpty,
+      goalMet: prev.goalMet || completedIds.isNotEmpty,
       completedGoalIds: completedIds,
     );
     _dailyProgress[key] = _dailyProgress[key]!.copyWith(
@@ -893,7 +951,7 @@ class ThetaController extends ChangeNotifier {
 
     _dailyProgress[dateKey] = prev.copyWith(
       studyMinutes: totalStudyToday,
-      goalMet: prev.goalMet || totalStudyToday >= prev.minTargetMinutes,
+      goalMet: prev.goalMet || completedIds.isNotEmpty,
       completedGoalIds: completedIds,
     );
     final updatedStreak = streak.currentStreak;
@@ -1045,21 +1103,62 @@ class ThetaController extends ChangeNotifier {
   // Streak Recovery, Achievements & Persistence
   // ---------------------------------------------------------------------------
 
-  Future<({bool success, String message})> confirmRecoverStreak() async {
-    final result = _rewardsDomain.recoverStreak(
+  Future<void> _applyAutoStreakRecovery() async {
+    final res = _rewardsDomain.recoverWithWallet(
+      wallet: _streakWallet,
       ledger: _ledger,
       progressMap: _dailyProgress,
       now: _now,
-      defaultMinTargetMinutes: _settings.dailyStreakMinMinutes,
     );
-    if (result.success) {
-      _ledger = result.ledger;
-      _dailyProgress = result.progressMap;
+    _streakWallet = res.wallet;
+    if (res.recovered) {
+      _ledger = res.ledger;
+      _dailyProgress = res.progressMap;
       _evaluateAchievements();
+      await _persistStudyAndRewards();
+    } else {
+      await _store?.saveStreakWallet(_streakWallet);
+    }
+  }
+
+  Future<({bool success, String message})> buyStreakRecoveryPass() async {
+    final res = _rewardsDomain.buyRecoveryPass(
+      wallet: _streakWallet,
+      ledger: _ledger,
+      now: _now,
+    );
+    _streakWallet = res.wallet;
+    if (res.success) {
+      _ledger = res.ledger;
       await _persistStudyAndRewards();
       notifyListeners();
     }
-    return (success: result.success, message: result.message);
+    return (success: res.success, message: res.message);
+  }
+
+  Future<({bool success, String message})> confirmRecoverStreak() async {
+    final walletRes = _rewardsDomain.recoverWithWallet(
+      wallet: _streakWallet,
+      ledger: _ledger,
+      progressMap: _dailyProgress,
+      now: _now,
+    );
+    _streakWallet = walletRes.wallet;
+    if (walletRes.recovered) {
+      _ledger = walletRes.ledger;
+      _dailyProgress = walletRes.progressMap;
+      _evaluateAchievements();
+      await _persistStudyAndRewards();
+      notifyListeners();
+      return (
+        success: true,
+        message: walletRes.message ?? 'Đã khôi phục chuỗi thành công.',
+      );
+    }
+    return (
+      success: false,
+      message: walletRes.message ?? 'Hiện không có chuỗi nào cần khôi phục.',
+    );
   }
 
   List<AchievementDefinition> _evaluateAchievements() {
@@ -1072,6 +1171,7 @@ class ThetaController extends ChangeNotifier {
       analytics: analytics,
       streak: streak,
       now: _now,
+      trackedApps: _trackedApps,
     );
     _achievements = res.states;
     _ledger = res.ledger;
@@ -1083,6 +1183,7 @@ class ThetaController extends ChangeNotifier {
       _store?.saveSessions(_sessions) ?? Future.value(),
       _store?.saveDailyProgress(_dailyProgress) ?? Future.value(),
       _store?.saveLedger(_ledger) ?? Future.value(),
+      _store?.saveStreakWallet(_streakWallet) ?? Future.value(),
       _store?.saveAchievements(_achievements) ?? Future.value(),
     ]);
   }
@@ -1185,6 +1286,7 @@ class ThetaController extends ChangeNotifier {
     _sessions = [];
     _dailyProgress = {};
     _ledger = [];
+    _streakWallet = _rewardsDomain.syncMonthlyGift(null, _now);
     _achievements = {};
     _chatHistory = [];
     _settings = const UserSettings();

@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../state/theta_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mindflow_cards.dart';
-import 'api_key_setup_screen.dart';
 
 class CoachScreen extends StatefulWidget {
   const CoachScreen({super.key, required this.controller});
@@ -43,15 +42,6 @@ class _CoachScreenState extends State<CoachScreen> {
     });
   }
 
-  void _openApiKeySetup() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ApiKeySetupScreen(controller: widget.controller),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.controller,
@@ -62,7 +52,7 @@ class _CoachScreenState extends State<CoachScreen> {
           final usingProxy = c.settings.aiConsentGranted &&
               c.settings.backendProxyUrl.trim().isNotEmpty;
           final usingByok =
-              !usingProxy && c.settings.aiConsentGranted && c.hasByokKey;
+              !usingProxy && c.hasByokKey;
 
           return Scaffold(
             appBar: AppBar(
@@ -74,11 +64,6 @@ class _CoachScreenState extends State<CoachScreen> {
                 ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'Cài đặt Gemini API Key',
-                  onPressed: _openApiKeySetup,
-                  icon: const Icon(Icons.key_outlined),
-                ),
                 if (messages.isNotEmpty)
                   IconButton(
                     tooltip: 'Xóa lịch sử trò chuyện',
@@ -97,7 +82,6 @@ class _CoachScreenState extends State<CoachScreen> {
                       color: p.surface,
                       borderRadius: BorderRadius.circular(14),
                       child: InkWell(
-                        onTap: _openApiKeySetup,
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           width: double.infinity,
@@ -118,7 +102,7 @@ class _CoachScreenState extends State<CoachScreen> {
                                       ? 'Đã kết nối máy chủ trợ lý AI.'
                                       : usingByok
                                           ? 'Đã kết nối Gemini 3.5 Flash-Lite.'
-                                          : 'Đang dùng gợi ý ngoại tuyến · Chạm để kết nối Gemini AI miễn phí.',
+                                          : 'Đang dùng gợi ý ngoại tuyến.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: p.textSecondary,

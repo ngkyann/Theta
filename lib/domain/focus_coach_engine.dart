@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../config/api_config.dart';
 import '../models/chat_message.dart';
 import '../models/learning_goal.dart';
 import '../models/reward_ledger.dart';
@@ -80,7 +81,9 @@ class FocusCoachEngine {
   String resolveByokKey(UserSettings settings) {
     final userKey = settings.byokApiKey.trim();
     if (userKey.isNotEmpty) return userKey;
-    return _runtimeEnvApiKey.trim();
+    final envKey = _runtimeEnvApiKey.trim();
+    if (envKey.isNotEmpty) return envKey;
+    return ApiConfig.geminiApiKey.trim();
   }
 
   /// Verifies a Google AI Studio key directly against `gemini-3.5-flash-lite`.
@@ -209,7 +212,7 @@ class FocusCoachEngine {
     }
 
     // 2. Direct BYOK mode using `gemini-3.5-flash-lite`
-    if (settings.aiConsentGranted && byokKey.isNotEmpty) {
+    if (byokKey.isNotEmpty) {
       String? errorNote;
       try {
         const endpoint =

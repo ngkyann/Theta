@@ -26,6 +26,7 @@ class LocalStore {
   static const _kActiveDraft = 'theta_active_session_draft_v1';
   static const _kDailyProgress = 'theta_daily_progress_v1';
   static const _kLedger = 'theta_reward_ledger_v1';
+  static const _kStreakWallet = 'theta_streak_wallet_v1';
   static const _kAchievements = 'theta_achievements_v1';
   static const _kChatHistory = 'theta_chat_history_v1';
   static const _kSettings = 'theta_settings_v1';
@@ -230,6 +231,22 @@ class LocalStore {
     await _prefs.setString(_kSettings, jsonEncode(settings.toJson()));
   }
 
+  StreakWallet? loadStreakWallet() {
+    final raw = _prefs.getString(_kStreakWallet);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return StreakWallet.fromJson(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> saveStreakWallet(StreakWallet wallet) async {
+    await _prefs.setString(_kStreakWallet, jsonEncode(wallet.toJson()));
+  }
+
   Future<void> clearAllData() async {
     await _prefs.remove(_kTrackedApps);
     await _prefs.remove(_kLegacyRules);
@@ -239,6 +256,7 @@ class LocalStore {
     await _prefs.remove(_kActiveDraft);
     await _prefs.remove(_kDailyProgress);
     await _prefs.remove(_kLedger);
+    await _prefs.remove(_kStreakWallet);
     await _prefs.remove(_kAchievements);
     await _prefs.remove(_kChatHistory);
     await _prefs.remove(_kSettings);
