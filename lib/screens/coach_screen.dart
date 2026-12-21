@@ -101,7 +101,7 @@ class _CoachScreenState extends State<CoachScreen> {
                                   usingProxy
                                       ? 'Đã kết nối máy chủ trợ lý AI.'
                                       : usingByok
-                                          ? 'Đã kết nối Gemini 3.5 Flash-Lite.'
+                                          ? 'Đã kết nối.'
                                           : 'Đang dùng gợi ý ngoại tuyến.',
                                   style: TextStyle(
                                     fontSize: 12,
